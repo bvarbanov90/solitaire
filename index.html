@@ -29,7 +29,8 @@
   <div>Score<strong id="score">0</strong></div>
  </div>
  <div class="tools">
-  <button id="sound" aria-label="Sound" title="Sound"><svg><use href="#speaker"/></svg></button>
+  <button id="music" aria-label="Ambient music" title="Ambient music"><svg><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></button>
+  <button id="sound" aria-label="Sound effects" title="Sound effects"><svg><use href="#speaker"/></svg></button>
   <button id="settings" aria-label="Settings and rules" title="Settings and rules"><svg><use href="#gear"/></svg></button>
  </div>
 </header>
@@ -46,11 +47,21 @@
  <button id="close" aria-label="Close"><svg><path d="M6 6 18 18M18 6 6 18"/></svg></button>
  <h2 id="title"></h2>
  <div id="prefs">
+  <h3>Audio</h3>
+  <label>Ambient music<select id="track"><option value="off">Off</option><option value="dusk">Velvet Dusk</option><option value="tide">Slow Tide</option></select></label>
+  <label id="level">Music volume<input type="range" id="volume" min="0" max="100" step="1"></label>
+  <label>Sound effects<input id="effects" type="checkbox" role="switch"></label>
+  <h3>Game</h3>
+  <label>Double-click / tap<select id="quick"><option value="smart">Smart move</option><option value="foundations">Suit piles only</option><option value="off">Off</option></select></label>
+  <label>Auto-finish<input id="autoFinish" type="checkbox" role="switch"></label>
+  <label>Card animations<select id="motion"><option value="system">System</option><option value="on">On</option><option value="off">Off</option></select></label>
   <label>Table colour<select id="theme"><option value="green">Emerald</option><option value="blue">Midnight</option><option value="wine">Burgundy</option></select></label>
-  <h3>How to play</h3>
+  <details><summary>How to play</summary>
   <p>Build the four suit piles from Ace to King. Stack cards in descending order, alternating red and black. Only a King can start an empty column.</p>
-  <p>Drag cards or tap a card and then its destination. Double-tap to send a card to its suit pile. Tap the deck to draw or recycle cards.</p>
-  <p>Press H for a hint, Ctrl or ⌘ + Z to undo, and Escape to clear a selection.</p>
+  <p>Drag cards or tap a card and then its destination. Tap the deck to draw or recycle cards.</p>
+  <p>Double-click or double-tap for a smart move. Cards go to their suit pile first if possible, then to the leftmost valid column. You can also move a whole face-up run.</p>
+  <p>Auto-finish completes the game when the deck and waste are empty and all cards are face up.</p>
+  <p>Press H for a hint, Ctrl or ⌘ + Z to undo, and Escape to clear a selection.</p></details>
  </div>
  <div id="deals">
   <p id="detail"></p>
@@ -60,6 +71,7 @@
  </div>
 </dialog>
 <script src="game.js"></script>
+<script src="audio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

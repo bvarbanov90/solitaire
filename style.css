@@ -84,3 +84,27 @@ option{background:var(--dark)}
  .slot svg{width:56%}
  .mark,.target{outline-width:2px;outline-offset:1px}
 }
+#music[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#143b32}
+#prefs h3{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);margin:18px 0 6px}
+#prefs label{min-height:48px;font-size:15px;gap:10px}
+#prefs select{font-size:14px;width:146px;height:36px}
+#prefs input{margin:0;accent-color:var(--gold);cursor:pointer}
+#level input{width:144px}
+#prefs input[role=switch]{appearance:none;position:relative;width:44px;height:26px;border-radius:20px;background:#ffffff26;border:1px solid #ffffff40}
+#prefs input[role=switch]:before{content:"";position:absolute;width:18px;height:18px;top:3px;left:3px;border-radius:50%;background:#fff}
+#prefs input:checked{background:var(--gold)}
+#prefs input:checked:before{left:21px;background:#193a32}
+details{border-top:1px solid #ffffff30;margin-top:16px;padding-top:18px}
+summary{cursor:pointer;font-weight:bold}
+#close{z-index:1}
+@media(max-width:450px){
+ dialog{padding:24px 20px}
+ #prefs label{font-size:14px}
+ #prefs select,#level input{width:136px}
+ #prefs select{padding:0 9px}
+ .tools{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){button,select{transition:none}}
+.spark{position:absolute;bottom:0;pointer-events:none;color:var(--gold);font-size:19px}
+.spark:nth-child(3n){color:#92edbe}
+.spark:nth-child(3n+1){color:#fff}

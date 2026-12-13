@@ -58,6 +58,14 @@ const Klondike = (() => {
     return [...homes, ...columns].filter(to => legal(g, from, i, to))
   }
 
+  // Preserve the order from options: foundation first, then leftmost column.
+  function autoMove(g, from, i, mode = 'smart') {
+    if (mode === 'off' || homes.includes(from)) return
+    const to = options(g, from, i).find(k => homes.includes(k) ||
+      (mode === 'smart' && (g[k].length || i > 0 || from === 'waste')))
+    if (to) return {from,i,to}
+  }
+
   function hints(g) {
     const moves = []
     for (const from of [...columns,'waste',...homes]) {
@@ -75,6 +83,6 @@ const Klondike = (() => {
   }
   const won = g => homes.every(key => g[key].length === 13)
   const canFinish = g => !won(g) && !g.stock.length && !g.waste.length && columns.every(k => !g.hidden[k])
-  return {deal, legal, play, options, hints, won, canFinish, rank, suit, red, homes, columns}
+  return {deal, legal, play, options, autoMove, hints, won, canFinish, rank, suit, red, homes, columns}
 })()
 if (typeof module !== 'undefined') module.exports = Klondike

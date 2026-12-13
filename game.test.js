@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {deal, play, legal, hints, won, canFinish, columns, homes} = require('./game')
+const {deal, play, legal, autoMove, hints, won, canFinish, columns, homes} = require('./game')
 
 test('deals 52 different cards with one exposed per column', () => {
   const g = deal()
@@ -75,4 +75,41 @@ test('finish becomes available with all cards exposed in the tableau', () => {
   for(let i=0;i<4;i++) assert.ok(play(g,hints(g)[0]))
   assert.ok(won(g))
   assert.equal(canFinish(g),false)
+})
+
+test('smart move prefers a foundation, and respects foundation-only and off', () => {
+  const g = deal()
+  g.waste = [0]
+  g.t0 = [14]
+  assert.deepEqual(autoMove(g,'waste',0),{from:'waste',i:0,to:'f0'})
+  assert.equal(autoMove(g,'waste',0,'foundations').to,'f0')
+  assert.equal(autoMove(g,'waste',0,'off'),undefined)
+  g.waste = [1]
+  g.t0 = [15]
+  assert.equal(autoMove(g,'waste',0,'foundations'),undefined)
+  assert.equal(autoMove(g,'waste',0).to,'t0')
+})
+
+test('smart move transfers a run without moving hidden cards or displacing a foundation', () => {
+  const g = deal()
+  g.t0 = [6]
+  g.t1 = [12,18,4]
+  g.f0 = [0]
+  g.t2 = [14]
+  g.hidden.t2 = 0
+  assert.equal(autoMove(g,'t1',0),undefined)
+  assert.equal(autoMove(g,'f0',0),undefined)
+  assert.ok(play(g,autoMove(g,'t1',1)))
+  assert.deepEqual(g.t0,[6,18,4])
+  assert.equal(g.hidden.t1,0)
+})
+
+test('smart move fills gaps with kings but avoids moving entire columns between gaps', () => {
+  const g = deal()
+  g.t0 = []
+  g.waste = [12]
+  assert.ok(play(g,autoMove(g,'waste',0)))
+  g.t1 = []
+  g.hidden.t1 = 0
+  assert.equal(autoMove(g,'t0',0),undefined)
 })

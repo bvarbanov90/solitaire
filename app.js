@@ -1,5 +1,5 @@
 'use strict'
-const {rank, suit, red, homes, columns, deal, legal, play, won, options, hints, canFinish} = Klondike
+const {rank, suit, red, homes, columns, deal, legal, play, won, options, autoMove, hints, canFinish} = Klondike
 const $ = id => document.getElementById(id)
 const suits = ['spades','hearts','clubs','diamonds']
 const ranks = ['A',2,3,4,5,6,7,8,9,10,'J','Q','K']
@@ -62,33 +62,44 @@ function face(c) {
 const board = $('board')
 const key = 'klondike-v1'
 let game, original, undoStack, seconds, sound, theme
-let selection, drag, lastTap, hintIndex = 0, audioContext, finishTimer
+const prefs = {music:false,track:'dusk',volume:35,quick:'smart',motion:'system',autoFinish:false}
+const reduced = matchMedia('(prefers-reduced-motion:reduce)')
+const animate = () => prefs.motion === 'on' || (prefs.motion === 'system' && !reduced.matches)
+let selection, drag, lastTap, hintIndex = 0, finishTimer
 try {
   const data = JSON.parse(localStorage.getItem(key))
+  if (data?.prefs) Object.assign(prefs,data.prefs)
   if (data) ({game, original, undoStack, seconds, sound, theme} = data)
 } catch {}
 function save() {
-  try { localStorage.setItem(key, JSON.stringify({game, original, undoStack, seconds, sound, theme})) } catch {}
+  try { localStorage.setItem(key, JSON.stringify({game, original, undoStack, seconds, sound, theme, prefs})) } catch {}
 }
 function clock() {
   return String(Math.floor(seconds/60)).padStart(2,'0') + ':' + String(seconds%60).padStart(2,'0')
 }
 function beep(freq=440) {
-  if (!sound || !window.AudioContext) return
-  audioContext ??= new AudioContext()
-  const ctx = audioContext, osc = ctx.createOscillator(), gain = ctx.createGain()
-  osc.type = 'sine'
-  osc.frequency.value = freq
-  gain.gain.setValueAtTime(.07,ctx.currentTime)
-  gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.13)
-  osc.connect(gain).connect(ctx.destination)
-  osc.start()
-  osc.stop(ctx.currentTime+.14)
+  if (sound) soundtrack.effect(freq)
+}
+function syncMusic() {
+  soundtrack.sync(prefs.music,prefs.track,prefs.volume)
+}
+function updatePrefs() {
+  applyPrefs()
+  syncMusic()
+  save()
 }
 function applyPrefs() {
   document.body.dataset.theme = $('theme').value = theme
   document.body.classList.toggle('muted',!sound)
   $('sound').setAttribute('aria-pressed',sound)
+  $('effects').checked = sound
+  $('music').setAttribute('aria-pressed',prefs.music && prefs.volume>0)
+  $('track').value = prefs.music ? prefs.track : 'off'
+  $('level').hidden = !prefs.music
+  $('volume').value = prefs.volume
+  $('quick').value = prefs.quick
+  $('motion').value = prefs.motion
+  $('autoFinish').checked = prefs.autoFinish
 }
 function start(draw) {
   if (draw) original = deal(draw)
@@ -134,7 +145,66 @@ function clearMarks() {
   board.querySelectorAll('.mark,.target').forEach(el=>el.classList.remove('mark','target'))
   $('message').textContent = ''
 }
-function render(fresh=false) {
+// Capture the old DOM before rendering a move. Use the dragged cards' actual
+// release positions so a drop only travels the short distance to its slot.
+function positions(ghost) {
+  if (!animate()) return null
+  const cards = new Map()
+  for (const root of ghost ? [board,ghost] : [board]) {
+    for (const el of root.querySelectorAll('.card')) {
+      cards.set(el.dataset.id,{rect:el.getBoundingClientRect(),down:el.classList.contains('down')})
+    }
+  }
+  return {cards,stock:$('stock').getBoundingClientRect(),
+    count:Number($('count')?.textContent || 0),waste:$('waste').getBoundingClientRect()}
+}
+
+function animateCards(fresh, previous) {
+  const stock = $('stock').getBoundingClientRect()
+  const cards = board.querySelectorAll(fresh ? '.column .card' : '.card')
+  const frames = []
+  for (const el of cards) {
+    const old = previous?.cards.get(el.dataset.id)
+    const pile = el.parentElement.id
+    let origin = fresh ? stock : old?.rect
+    if (!origin && pile==='waste' && game.stock.length < previous.count) origin = previous.stock
+    if (!origin && pile==='stock' && !previous.count) origin = previous.waste
+    if (!origin) continue
+    const end = el.getBoundingClientRect()
+    const x = origin.left-end.left, y = origin.top-end.top
+    const flip = old && old.down !== el.classList.contains('down')
+    if (Math.abs(x)+Math.abs(y) < 1 && !flip) continue
+    const delay = fresh ? frames.length*16 : 0
+    const from = `translate(${x}px,${y}px) rotate(${fresh ? -9 : 0}deg)`
+    const keys = [{transform:from,opacity:fresh ? 0 : 1}]
+    if (flip) keys.push({transform:`translate(${x*.75}px,${y*.75}px) scaleX(.06)`,offset:.25})
+    keys.push({transform:'none',opacity:1})
+    if (!fresh) keys.forEach(key=>key.zIndex=2)
+    frames.push({el,keys,delay})
+  }
+  for (const {el,keys,delay} of frames) {
+    el.animate(keys,{duration:fresh?300:190,delay,fill:'backwards',easing:'cubic-bezier(.22,.68,.24,1)'})
+  }
+}
+
+function celebrate() {
+  for (let i=0; i<32; i++) {
+    const spark = document.createElement('span')
+    spark.className = 'spark'
+    spark.setAttribute('aria-hidden','true')
+    spark.textContent = ['♦','✦','♥','♠'][i%4]
+    spark.style.left = Math.random()*100+'%'
+    dialog.append(spark)
+    const flight = spark.animate([
+      {transform:'translateY(0) rotate(0deg)',opacity:0},
+      {opacity:1,offset:.2},
+      {transform:`translateY(-320px) rotate(${i%2 ? 160 : -160}deg)`,opacity:0}
+    ],{duration:1000+Math.random()*600,delay:Math.random()*350,fill:'both'})
+    flight.onfinish = ()=>spark.remove()
+  }
+}
+
+function render(fresh=false, previous=null) {
   clearMarks()
   hintIndex = 0
   lastTap = null
@@ -150,20 +220,18 @@ function render(fresh=false) {
   $('score').textContent = game.score
   $('undo').disabled = !undoStack.length
   $('hint').lastChild.nodeValue = canFinish(game) ? 'Finish' : 'Hint'
-  if (fresh && !matchMedia('(prefers-reduced-motion:reduce)').matches)
-    board.querySelectorAll('.column .card').forEach((card,i) => {
-      card.animate([{transform:'translateY(-22px)',opacity:0},{transform:'none',opacity:1}],{duration:220,delay:i*12,fill:'backwards'})
-    })
+  if (animate() && (fresh || previous)) animateCards(fresh, previous)
   save()
   if (won(game)) show('won')
 }
 
-function commit(move) {
+function commit(move, dropped=null) {
   const before = structuredClone(game)
   if (!play(game,move)) return false
   undoStack.push(before)
   if (undoStack.length > 150) undoStack.shift()
-  render()
+  render(false, dropped || positions())
+  if (prefs.autoFinish && canFinish(game)) startFinish()
   beep(won(game)?1047:homes.includes(move.to)?784:move.from==='stock'?330:523)
   return true
 }
@@ -187,8 +255,9 @@ function tap(el) {
   if (!card || !card.hasAttribute('tabindex')) return clearMarks()
   const repeat = selection?.from===from && selection.i===i
   const now = performance.now()
-  if (lastTap?.from===from && lastTap.i===i && now-lastTap.time<450) {
-    if (commit({from,i,to:'f'+suit(game[from][i])})) return
+  if (repeat && lastTap?.from===from && lastTap.i===i && now-lastTap.time<450) {
+    const move = autoMove(game,from,i,prefs.quick)
+    if (move && commit(move)) return
   }
   lastTap = {from,i,time:now}
   if (repeat) return clearMarks()
@@ -239,11 +308,12 @@ board.addEventListener('pointermove', e=>{
 board.addEventListener('pointerup', e=>{
   if (!drag || drag.id!==e.pointerId) return
   const {from,i,ghost} = drag
+  const dropped = ghost && positions(ghost)
   cancelDrag()
   if (!ghost) return
   clearMarks()
   const to = document.elementFromPoint(e.clientX,e.clientY)?.closest('.pile')?.id
-  commit({from,i,to})
+  commit({from,i,to},dropped)
   // A browser may dispatch a click after a cancelled drop.
   suppressUntil = performance.now()+80
 })
@@ -260,16 +330,17 @@ function stopFinish() {
   clearInterval(finishTimer)
   finishTimer = null
 }
+function startFinish() {
+  if (finishTimer || !canFinish(game)) return
+  finishTimer = setInterval(()=>{
+    const next = hints(game).find(m=>homes.includes(m.to))
+    if (!next || !commit(next) || won(game)) stopFinish()
+  },animate()?210:90)
+}
 $('hint').onclick = () => {
   if (finishTimer || won(game)) return
   clearMarks()
-  if (canFinish(game)) {
-    finishTimer = setInterval(()=>{
-      const next = hints(game).find(m=>homes.includes(m.to))
-      if (!next || !commit(next) || won(game)) stopFinish()
-    },100)
-    return
-  }
+  if (canFinish(game)) return startFinish()
   const moves = hints(game)
   if (!moves.length) {
     $('message').textContent = 'No moves left. Try undo or a new game.'
@@ -289,7 +360,7 @@ $('undo').onclick = () => {
   stopFinish()
   cancelDrag()
   game = undoStack.pop()
-  render()
+  render(false,positions())
   beep(294)
 }
 const dialog = document.querySelector('dialog')
@@ -301,12 +372,56 @@ function show(mode) {
   $('deals').hidden = mode==='prefs'
   $('detail').textContent = mode==='won' ? game.score+' points in '+game.moves+' moves · '+clock() :
     'Choose how many cards to draw. Starting a game replaces this deal.'
+  dialog.querySelectorAll('.spark').forEach(el=>el.remove())
   dialog.showModal()
+  dialog.scrollTop = 0
+  if (mode==='won' && animate()) celebrate()
 }
 $('settings').onclick = ()=>show('prefs')
 $('new').onclick = ()=>show('deal')
 $('close').onclick = ()=>dialog.close()
-$('sound').onclick = ()=>{sound=!sound;applyPrefs();save();beep()}
+$('sound').onclick = $('effects').onchange = ()=>{
+  sound=!sound
+  updatePrefs()
+  beep()
+}
+$('music').onclick = ()=>{
+  prefs.music = !prefs.music || !prefs.volume
+  if (!prefs.volume) prefs.volume = 35
+  updatePrefs()
+}
+$('track').onchange = e=>{
+  prefs.music = e.target.value !== 'off'
+  if (prefs.music) {
+    prefs.track = e.target.value
+    if (!prefs.volume) prefs.volume = 35
+  }
+  updatePrefs()
+}
+$('volume').oninput = e=>{
+  prefs.volume = Number(e.target.value)
+  updatePrefs()
+}
+for (const id of ['motion','quick','autoFinish']) {
+  $(id).onchange = e=>{
+    prefs[id] = id==='autoFinish' ? e.target.checked : e.target.value
+    if (id==='autoFinish' && prefs.autoFinish && canFinish(game))
+      dialog.addEventListener('close',()=>{ if (prefs.autoFinish) startFinish() },{once:true})
+    save()
+  }
+}
+// Browsers require a gesture before resuming a saved soundtrack.
+let interacted = false
+function firstGesture() {
+  if (interacted) return
+  interacted = true
+  syncMusic()
+}
+document.addEventListener('click',firstGesture,{capture:true,once:true})
+document.addEventListener('keydown',firstGesture,{capture:true,once:true})
+document.addEventListener('visibilitychange',()=>{ if (interacted) syncMusic() })
+addEventListener('pagehide',soundtrack.stop)
+addEventListener('pageshow',()=>{ if (interacted) syncMusic() })
 $('theme').onchange = e=>{theme=e.target.value;applyPrefs();save()}
 $('deals').onclick = e=>{
   const button = e.target.closest('button')
